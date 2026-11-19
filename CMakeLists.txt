@@ -14,6 +14,7 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 add_executable(KMeans
   src/core/main.cpp
   src/core/args.cpp
+  src/core/io.cpp
 )
 target_include_directories(KMeans PRIVATE src)
 target_compile_options(KMeans PRIVATE -Wall -Wextra)
