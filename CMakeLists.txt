@@ -11,6 +11,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
-add_executable(KMeans src/core/main.cpp)
+add_executable(KMeans
+  src/core/main.cpp
+  src/core/args.cpp
+)
 target_include_directories(KMeans PRIVATE src)
 target_compile_options(KMeans PRIVATE -Wall -Wextra)
