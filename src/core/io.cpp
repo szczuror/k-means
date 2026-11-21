@@ -1,6 +1,7 @@
 #include "core/io.h"
 
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -49,6 +50,20 @@ Dataset make_dataset(const char* path, long long n, long long d, long long k) {
     return ds;
 }
 
+Dataset read_bin(const char* path) {
+    File in(open_input(path, "rb"));
+    std::int32_t header[3];
+    if (std::fread(header, sizeof(std::int32_t), 3, in.f) != 3)
+        throw KMeansError(err_prefix(path) + "file truncated (incomplete 12-byte header)");
+    Dataset ds = make_dataset(path, header[0], header[1], header[2]);
+
+    const std::size_t want = ds.n * ds.d;
+    if (std::fread(ds.points.get(), sizeof(double), want, in.f) != want)
+        throw KMeansError(err_prefix(path) + "file truncated (expected " + std::to_string(ds.n) +
+                          " points of " + std::to_string(ds.d) + " doubles)");
+    return ds;
+}
+
 Dataset read_txt(const char* path) {
     File in(open_input(path, "r"));
 
@@ -70,7 +85,5 @@ Dataset read_txt(const char* path) {
 }  // namespace
 
 Dataset read_input(const char* path, Format format) {
-    if (format == Format::Bin)
-        throw KMeansError("binary format not supported yet");
-    return read_txt(path);
+    return format == Format::Bin ? read_bin(path) : read_txt(path);
 }
