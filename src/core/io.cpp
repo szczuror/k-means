@@ -87,3 +87,25 @@ Dataset read_txt(const char* path) {
 Dataset read_input(const char* path, Format format) {
     return format == Format::Bin ? read_bin(path) : read_txt(path);
 }
+
+FILE* open_output(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f)
+        throw KMeansError("cannot open output file " + std::string(path) + ": " + std::strerror(errno));
+    return f;
+}
+
+void write_results(FILE* f, const char* path, const Dataset& ds, const Result& r) {
+    for (int c = 0; c < ds.k; ++c) {
+        for (int j = 0; j < ds.d; ++j)
+            std::fprintf(f, "%.4f ", r.centroids[c * ds.d + j]);
+        std::fputc('\n', f);
+    }
+    for (std::size_t i = 0; i < ds.n; ++i)
+        std::fprintf(f, "%d\n", r.labels[i]);
+
+    bool failed = std::ferror(f) != 0;
+    failed |= std::fclose(f) != 0;
+    if (failed)
+        throw KMeansError("error writing output file " + std::string(path));
+}

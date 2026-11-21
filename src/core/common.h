@@ -19,6 +19,12 @@ struct Dataset {
     double at(std::size_t i, int j) const { return points[i * d + j]; }
 };
 
+// centroids [k * d], labels [n]
+struct Result {
+    std::unique_ptr<double[]> centroids;
+    std::unique_ptr<int[]> labels;
+};
+
 // all errors, main() prints them and exits with 1
 struct KMeansError : std::runtime_error {
     using std::runtime_error::runtime_error;
