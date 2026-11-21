@@ -15,6 +15,7 @@ add_executable(KMeans
   src/core/main.cpp
   src/core/args.cpp
   src/core/io.cpp
+  src/cpu/kmeans_cpu.cpp
 )
 target_include_directories(KMeans PRIVATE src)
 target_compile_options(KMeans PRIVATE -Wall -Wextra)

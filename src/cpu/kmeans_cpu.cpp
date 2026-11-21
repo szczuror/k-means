@@ -1,0 +1,66 @@
+#include "cpu/kmeans_cpu.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <limits>
+#include <vector>
+
+Result run_cpu(const Dataset& ds) {
+    const std::size_t n = ds.n;
+    const int d = ds.d;
+    const int k = ds.k;
+
+    Result r;
+    r.centroids = std::make_unique<double[]>(static_cast<std::size_t>(k) * d);
+    r.labels = std::make_unique<int[]>(n);
+    double* cent = r.centroids.get();
+    int* labels = r.labels.get();
+
+    for (int c = 0; c < k; ++c)
+        for (int j = 0; j < d; ++j)
+            cent[c * d + j] = ds.at(c, j);
+    std::fill(labels, labels + n, 0);
+
+    std::vector<double> sums(static_cast<std::size_t>(k) * d);
+    std::vector<std::size_t> counts(k);
+
+    for (int it = 0; it < MAX_ITER; ++it) {
+        std::fill(sums.begin(), sums.end(), 0.0);
+        std::fill(counts.begin(), counts.end(), 0);
+        unsigned long long changes = 0;
+
+        for (std::size_t i = 0; i < n; ++i) {
+            const double* p = &ds.points[i * d];
+            int best = 0;
+            double best_dist = std::numeric_limits<double>::max();
+            for (int c = 0; c < k; ++c) {
+                double s = 0.0;
+                for (int j = 0; j < d; ++j) {
+                    double t = p[j] - cent[c * d + j];
+                    s += t * t;
+                }
+                if (s < best_dist) {
+                    best = c;
+                    best_dist = s;
+                }
+            }
+            if (labels[i] != best) {
+                labels[i] = best;
+                ++changes;
+            }
+            ++counts[best];
+            for (int j = 0; j < d; ++j)
+                sums[best * d + j] += p[j];
+        }
+
+        for (int c = 0; c < k; ++c)
+            if (counts[c] > 0)
+                for (int j = 0; j < d; ++j)
+                    cent[c * d + j] = sums[c * d + j] / static_cast<double>(counts[c]);
+
+        std::printf("iteration %d, changes %llu\n", it, changes);
+        if (changes == 0)
+            break;
+    }
+    return r;
+}
