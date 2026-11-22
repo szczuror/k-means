@@ -1,5 +1,6 @@
 #include "core/io.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
@@ -7,6 +8,31 @@
 #include <string>
 
 namespace {
+
+// progress in % on one line
+class Progress {
+public:
+    explicit Progress(std::size_t total) : total_(total) {
+        std::printf("  progress:");
+        std::fflush(stdout);
+    }
+    void update(std::size_t done) {
+        while (next_ <= 100 && done * 100 >= total_ * static_cast<std::size_t>(next_)) {
+            std::printf(" %d%%", next_);
+            std::fflush(stdout);
+            next_ += 10;
+        }
+    }
+    void finish() {
+        update(total_);
+        std::printf("\n");
+        std::fflush(stdout);
+    }
+
+private:
+    std::size_t total_;
+    int next_ = 10;
+};
 
 struct File {
     FILE* f;
@@ -24,6 +50,15 @@ FILE* open_input(const char* path, const char* mode) {
     if (!f)
         throw KMeansError("cannot open input file " + std::string(path) + ": " + std::strerror(errno));
     return f;
+}
+
+void print_info(const char* format, const Dataset& ds) {
+    std::printf("  data format:          %s\n", format);
+    std::printf("  data type:            double\n");
+    std::printf("  number of points:     %zu\n", ds.n);
+    std::printf("  number of dimensions: %d\n", ds.d);
+    std::printf("  number of clusters:   %d\n", ds.k);
+    std::fflush(stdout);
 }
 
 void validate_header(const char* path, long long n, long long d, long long k) {
@@ -56,11 +91,19 @@ Dataset read_bin(const char* path) {
     if (std::fread(header, sizeof(std::int32_t), 3, in.f) != 3)
         throw KMeansError(err_prefix(path) + "file truncated (incomplete 12-byte header)");
     Dataset ds = make_dataset(path, header[0], header[1], header[2]);
+    print_info("binary", ds);
 
-    const std::size_t want = ds.n * ds.d;
-    if (std::fread(ds.points.get(), sizeof(double), want, in.f) != want)
-        throw KMeansError(err_prefix(path) + "file truncated (expected " + std::to_string(ds.n) +
-                          " points of " + std::to_string(ds.d) + " doubles)");
+    const std::size_t chunk = 1 << 16;
+    Progress progress(ds.n);
+    for (std::size_t first = 0; first < ds.n; first += chunk) {
+        std::size_t count = std::min(chunk, ds.n - first);
+        std::size_t want = count * ds.d;
+        if (std::fread(ds.points.get() + first * ds.d, sizeof(double), want, in.f) != want)
+            throw KMeansError(err_prefix(path) + "file truncated (expected " + std::to_string(ds.n) +
+                              " points of " + std::to_string(ds.d) + " doubles)");
+        progress.update(first + count);
+    }
+    progress.finish();
     return ds;
 }
 
@@ -71,14 +114,20 @@ Dataset read_txt(const char* path) {
     if (std::fscanf(in.f, "%lld %lld %lld", &n, &d, &k) != 3)
         throw KMeansError(err_prefix(path) + "invalid header (expected: N d k)");
     Dataset ds = make_dataset(path, n, d, k);
+    print_info("text", ds);
 
+    Progress progress(ds.n);
+    const std::size_t step = ds.n / 10 + 1;
     for (std::size_t i = 0; i < ds.n; ++i) {
         for (int j = 0; j < ds.d; ++j) {
             if (std::fscanf(in.f, "%lf", &ds.points[i * ds.d + j]) != 1)
                 throw KMeansError(err_prefix(path) + "invalid or missing number at point " +
                                   std::to_string(i + 1));
         }
+        if (i % step == 0)
+            progress.update(i);
     }
+    progress.finish();
     return ds;
 }
 
@@ -101,8 +150,15 @@ void write_results(FILE* f, const char* path, const Dataset& ds, const Result& r
             std::fprintf(f, "%.4f ", r.centroids[c * ds.d + j]);
         std::fputc('\n', f);
     }
-    for (std::size_t i = 0; i < ds.n; ++i)
+
+    Progress progress(ds.n);
+    const std::size_t step = ds.n / 10 + 1;
+    for (std::size_t i = 0; i < ds.n; ++i) {
         std::fprintf(f, "%d\n", r.labels[i]);
+        if (i % step == 0)
+            progress.update(i);
+    }
+    progress.finish();
 
     bool failed = std::ferror(f) != 0;
     failed |= std::fclose(f) != 0;

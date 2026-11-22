@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 
@@ -29,3 +30,8 @@ struct Result {
 struct KMeansError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
+
+inline void print_iteration(int iteration, unsigned long long changes) {
+    std::printf("  iteration: %4d,  changes: %9llu\n", iteration, changes);
+    std::fflush(stdout);
+}

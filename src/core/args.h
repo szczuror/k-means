@@ -12,3 +12,4 @@ struct Args {
 
 bool parse_args(int argc, char** argv, Args& out);
 void print_usage(const char* program);
+const char* method_name(Method m);

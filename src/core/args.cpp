@@ -34,3 +34,12 @@ void print_usage(const char* program) {
                  "  output_file         path to the results file\n",
                  program);
 }
+
+const char* method_name(Method m) {
+    switch (m) {
+        case Method::Cpu: return "CPU (sequential)";
+        case Method::Gpu1: return "GPU (custom kernels)";
+        case Method::Gpu2: return "GPU (Thrust)";
+    }
+    return "?";
+}

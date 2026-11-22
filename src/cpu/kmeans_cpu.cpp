@@ -1,9 +1,10 @@
 #include "cpu/kmeans_cpu.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <limits>
 #include <vector>
+
+#include "core/timer.h"
 
 Result run_cpu(const Dataset& ds) {
     const std::size_t n = ds.n;
@@ -23,6 +24,8 @@ Result run_cpu(const Dataset& ds) {
 
     std::vector<double> sums(static_cast<std::size_t>(k) * d);
     std::vector<std::size_t> counts(k);
+
+    Phase phase("Computing on CPU (sequential)");
 
     for (int it = 0; it < MAX_ITER; ++it) {
         std::fill(sums.begin(), sums.end(), 0.0);
@@ -58,9 +61,10 @@ Result run_cpu(const Dataset& ds) {
                 for (int j = 0; j < d; ++j)
                     cent[c * d + j] = sums[c * d + j] / static_cast<double>(counts[c]);
 
-        std::printf("iteration %d, changes %llu\n", it, changes);
+        print_iteration(it, changes);
         if (changes == 0)
             break;
     }
+    phase.finish("Computation completed");
     return r;
 }
