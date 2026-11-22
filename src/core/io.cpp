@@ -147,14 +147,14 @@ FILE* open_output(const char* path) {
 void write_results(FILE* f, const char* path, const Dataset& ds, const Result& r) {
     for (int c = 0; c < ds.k; ++c) {
         for (int j = 0; j < ds.d; ++j)
-            std::fprintf(f, "%.4f ", r.centroids[c * ds.d + j]);
+            std::fprintf(f, j == 0 ? "%10.4f" : " %9.4f", r.centroids[c * ds.d + j]);
         std::fputc('\n', f);
     }
 
     Progress progress(ds.n);
     const std::size_t step = ds.n / 10 + 1;
     for (std::size_t i = 0; i < ds.n; ++i) {
-        std::fprintf(f, "%d\n", r.labels[i]);
+        std::fprintf(f, "%3d\n", r.labels[i]);
         if (i % step == 0)
             progress.update(i);
     }
