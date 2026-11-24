@@ -10,14 +10,14 @@ constexpr int MIN_K = 2;
 constexpr int MAX_K = 20;
 constexpr int MAX_ITER = 100;
 
-// point i, coord j is points[i * d + j]
+// SoA: coord j of point i is points[j * n + i]
 struct Dataset {
     std::size_t n = 0;
     int d = 0;
     int k = 0;
     std::unique_ptr<double[]> points;
 
-    double at(std::size_t i, int j) const { return points[i * d + j]; }
+    double at(std::size_t i, int j) const { return points[static_cast<std::size_t>(j) * n + i]; }
 };
 
 // centroids [k * d], labels [n]

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -94,13 +95,20 @@ Dataset read_bin(const char* path) {
     print_info("binary", ds);
 
     const std::size_t chunk = 1 << 16;
+    std::vector<double> buf(chunk * ds.d);
     Progress progress(ds.n);
     for (std::size_t first = 0; first < ds.n; first += chunk) {
         std::size_t count = std::min(chunk, ds.n - first);
         std::size_t want = count * ds.d;
-        if (std::fread(ds.points.get() + first * ds.d, sizeof(double), want, in.f) != want)
+        if (std::fread(buf.data(), sizeof(double), want, in.f) != want)
             throw KMeansError(err_prefix(path) + "file truncated (expected " + std::to_string(ds.n) +
                               " points of " + std::to_string(ds.d) + " doubles)");
+        for (int j = 0; j < ds.d; ++j) {
+            double* dst = ds.points.get() + static_cast<std::size_t>(j) * ds.n + first;
+            const double* src = buf.data() + j;
+            for (std::size_t i = 0; i < count; ++i)
+                dst[i] = src[i * ds.d];
+        }
         progress.update(first + count);
     }
     progress.finish();
@@ -120,7 +128,7 @@ Dataset read_txt(const char* path) {
     const std::size_t step = ds.n / 10 + 1;
     for (std::size_t i = 0; i < ds.n; ++i) {
         for (int j = 0; j < ds.d; ++j) {
-            if (std::fscanf(in.f, "%lf", &ds.points[i * ds.d + j]) != 1)
+            if (std::fscanf(in.f, "%lf", &ds.points[static_cast<std::size_t>(j) * ds.n + i]) != 1)
                 throw KMeansError(err_prefix(path) + "invalid or missing number at point " +
                                   std::to_string(i + 1));
         }
