@@ -6,6 +6,7 @@
 #include "core/io.h"
 #include "core/timer.h"
 #include "cpu/kmeans_cpu.h"
+#include "gpu/kmeans_gpu.h"
 
 int main(int argc, char** argv) {
     Args args;
@@ -21,9 +22,9 @@ int main(int argc, char** argv) {
         Dataset ds = read_input(args.input, args.format);
         read.finish("Data read");
 
-        if (args.method != Method::Cpu)
-            throw KMeansError("GPU methods not implemented yet");
-        Result r = run_cpu(ds);
+        if (args.method == Method::Gpu2)
+            throw KMeansError("gpu2 not implemented yet");
+        Result r = args.method == Method::Cpu ? run_cpu(ds) : run_gpu1(ds);
 
         Phase save("Saving results to file");
         write_results(open_output(args.output), args.output, ds, r);
