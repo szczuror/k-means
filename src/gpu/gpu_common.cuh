@@ -38,3 +38,15 @@ private:
 };
 
 constexpr int BLOCK_SIZE = 128;
+
+// enough blocks to fill all SMs 
+template <class Kernel>
+int grid_size(Kernel kernel, std::size_t n) {
+    int dev = 0, sms = 0, per_sm = 0;
+    CUDA_CHECK(cudaGetDevice(&dev));
+    CUDA_CHECK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
+    CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, kernel, BLOCK_SIZE, 0));
+    std::size_t blocks = static_cast<std::size_t>(sms) * (per_sm > 0 ? per_sm : 1);
+    std::size_t needed = (n + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    return static_cast<int>(blocks < needed ? blocks : needed);
+}

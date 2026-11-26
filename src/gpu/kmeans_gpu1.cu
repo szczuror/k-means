@@ -8,7 +8,7 @@
 
 namespace {
 
-// one thread per point: nearest centroid, then add the point to its cluster sums
+// nearest centroid for each point, then add the point to its cluster sums
 // sums and counts are accumulated per block in shared mem, then added to global
 template <int D>
 __global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
@@ -29,8 +29,10 @@ __global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
         s_changes = 0;
     __syncthreads();
 
-    const std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (i < n) {
+    unsigned int my_changes = 0;
+    const std::size_t stride = static_cast<std::size_t>(gridDim.x) * blockDim.x;
+    for (std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x; i < n;
+         i += stride) {
         double p[D];
         for (int j = 0; j < D; ++j)
             p[j] = pts[static_cast<std::size_t>(j) * n + i];
@@ -50,12 +52,15 @@ __global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
         }
         if (labels[i] != best) {
             labels[i] = best;
-            atomicAdd(&s_changes, 1u);
+            ++my_changes;
         }
         atomicAdd(&s_counts[best], 1u);
         for (int j = 0; j < D; ++j)
             atomicAdd(&s_sums[best * D + j], p[j]);
     }
+
+    if (my_changes)
+        atomicAdd(&s_changes, my_changes);
     __syncthreads();
 
     if (threadIdx.x == 0 && s_changes)
@@ -102,12 +107,12 @@ void gpu1(const Dataset& ds, Result& r) {
     copy_in.finish("Data copied");
 
     Phase compute("Computing on GPU (custom kernels)");
-    const int grid = static_cast<int>((n + BLOCK_SIZE - 1) / BLOCK_SIZE);
+    const int grid = grid_size(assign_kernel<D>, n);
     const int update_grid = static_cast<int>((kd + BLOCK_SIZE - 1) / BLOCK_SIZE);
     for (int it = 0; it < MAX_ITER; ++it) {
-        CUDA_CHECK(cudaMemset(d_sums.get(), 0, d_sums.bytes()));
-        CUDA_CHECK(cudaMemset(d_counts.get(), 0, d_counts.bytes()));
-        CUDA_CHECK(cudaMemset(d_changes.get(), 0, d_changes.bytes()));
+        CUDA_CHECK(cudaMemsetAsync(d_sums.get(), 0, d_sums.bytes()));
+        CUDA_CHECK(cudaMemsetAsync(d_counts.get(), 0, d_counts.bytes()));
+        CUDA_CHECK(cudaMemsetAsync(d_changes.get(), 0, d_changes.bytes()));
         assign_kernel<D><<<grid, BLOCK_SIZE>>>(d_pts.get(), n, d_cent.get(), k, d_labels.get(),
                                                d_changes.get(), d_sums.get(), d_counts.get());
         CUDA_CHECK(cudaGetLastError());
