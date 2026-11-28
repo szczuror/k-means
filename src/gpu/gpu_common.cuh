@@ -1,7 +1,9 @@
 #pragma once
+// shared CUDA code for gpu1 and gpu2
 
 #include <cuda_runtime.h>
 
+#include <cfloat>
 #include <string>
 
 #include "core/common.h"
@@ -49,4 +51,74 @@ int grid_size(Kernel kernel, std::size_t n) {
     std::size_t blocks = static_cast<std::size_t>(sms) * (per_sm > 0 ? per_sm : 1);
     std::size_t needed = (n + BLOCK_SIZE - 1) / BLOCK_SIZE;
     return static_cast<int>(blocks < needed ? blocks : needed);
+}
+
+// nearest centroid + change count
+// ACCUM flag: also sums and counts, per block in shared mem, then to global
+template <int D, bool ACCUM>
+__global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
+                              const double* __restrict__ cent, int k, int* __restrict__ labels,
+                              unsigned int* changes, double* sums, unsigned int* counts) {
+    __shared__ double s_cent[MAX_K * D];
+    __shared__ double s_sums[ACCUM ? MAX_K * D : 1];
+    __shared__ unsigned int s_counts[ACCUM ? MAX_K : 1];
+    __shared__ unsigned int s_changes;
+
+    for (int t = threadIdx.x; t < k * D; t += blockDim.x) {
+        s_cent[t] = cent[t];
+        if constexpr (ACCUM)
+            s_sums[t] = 0.0;
+    }
+    if constexpr (ACCUM)
+        for (int t = threadIdx.x; t < k; t += blockDim.x)
+            s_counts[t] = 0;
+    if (threadIdx.x == 0)
+        s_changes = 0;
+    __syncthreads();
+
+    unsigned int my_changes = 0;
+    const std::size_t stride = static_cast<std::size_t>(gridDim.x) * blockDim.x;
+    for (std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x; i < n;
+         i += stride) {
+        double p[D];
+        for (int j = 0; j < D; ++j)
+            p[j] = pts[static_cast<std::size_t>(j) * n + i];
+
+        int best = 0;
+        double best_dist = DBL_MAX;
+        for (int c = 0; c < k; ++c) {
+            double s = 0.0;
+            for (int j = 0; j < D; ++j) {
+                double t = p[j] - s_cent[c * D + j];
+                s += t * t;
+            }
+            if (s < best_dist) {
+                best = c;
+                best_dist = s;
+            }
+        }
+        if (labels[i] != best) {
+            labels[i] = best;
+            ++my_changes;
+        }
+        if constexpr (ACCUM) {
+            atomicAdd(&s_counts[best], 1u);
+            for (int j = 0; j < D; ++j)
+                atomicAdd(&s_sums[best * D + j], p[j]);
+        }
+    }
+
+    if (my_changes)
+        atomicAdd(&s_changes, my_changes);
+    __syncthreads();
+
+    if (threadIdx.x == 0 && s_changes)
+        atomicAdd(changes, s_changes);
+    if constexpr (ACCUM) {
+        for (int t = threadIdx.x; t < k * D; t += blockDim.x)
+            atomicAdd(&sums[t], s_sums[t]);
+        for (int t = threadIdx.x; t < k; t += blockDim.x)
+            if (s_counts[t])
+                atomicAdd(&counts[t], s_counts[t]);
+    }
 }

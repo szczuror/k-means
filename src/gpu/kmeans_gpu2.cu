@@ -1,6 +1,5 @@
 #include "gpu/kmeans_gpu.h"
 
-#include <cfloat>
 #include <cstdint>
 
 #include <thrust/copy.h>
@@ -19,54 +18,6 @@
 #include "core/timer.h"
 
 namespace {
-
-// nearest centroid for each point, counts label changes
-template <int D>
-__global__ void assign_labels(const double* __restrict__ pts, std::size_t n,
-                              const double* __restrict__ cent, int k, int* __restrict__ labels,
-                              unsigned int* changes) {
-    __shared__ double s_cent[MAX_K * D];
-    __shared__ unsigned int s_changes;
-
-    for (int t = threadIdx.x; t < k * D; t += blockDim.x)
-        s_cent[t] = cent[t];
-    if (threadIdx.x == 0)
-        s_changes = 0;
-    __syncthreads();
-
-    unsigned int my_changes = 0;
-    const std::size_t stride = static_cast<std::size_t>(gridDim.x) * blockDim.x;
-    for (std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x; i < n;
-         i += stride) {
-        double p[D];
-        for (int j = 0; j < D; ++j)
-            p[j] = pts[static_cast<std::size_t>(j) * n + i];
-
-        int best = 0;
-        double best_dist = DBL_MAX;
-        for (int c = 0; c < k; ++c) {
-            double s = 0.0;
-            for (int j = 0; j < D; ++j) {
-                double t = p[j] - s_cent[c * D + j];
-                s += t * t;
-            }
-            if (s < best_dist) {
-                best = c;
-                best_dist = s;
-            }
-        }
-        if (labels[i] != best) {
-            labels[i] = best;
-            ++my_changes;
-        }
-    }
-
-    if (my_changes)
-        atomicAdd(&s_changes, my_changes);
-    __syncthreads();
-    if (threadIdx.x == 0 && s_changes)
-        atomicAdd(changes, s_changes);
-}
 
 template <int D>
 void gpu2(const Dataset& ds, Result& r) {
@@ -95,15 +46,16 @@ void gpu2(const Dataset& ds, Result& r) {
     copy_in.finish("Data copied");
 
     Phase compute("Computing on GPU (Thrust)");
-    const int grid = grid_size(assign_labels<D>, n);
+    const int grid = grid_size(assign_kernel<D, false>, n);
     const auto policy = thrust::device;
     std::uint8_t* keys = d_keys.get();
     int* idx = d_idx.get();
     const long long ln = static_cast<long long>(n);
     for (int it = 0; it < MAX_ITER; ++it) {
         CUDA_CHECK(cudaMemsetAsync(d_changes.get(), 0, d_changes.bytes()));
-        assign_labels<D><<<grid, BLOCK_SIZE>>>(d_pts.get(), n, d_cent.get(), k, d_labels.get(),
-                                               d_changes.get());
+        assign_kernel<D, false><<<grid, BLOCK_SIZE>>>(d_pts.get(), n, d_cent.get(), k,
+                                                      d_labels.get(), d_changes.get(), nullptr,
+                                                      nullptr);
         CUDA_CHECK(cudaGetLastError());
 
         thrust::copy(policy, d_labels.get(), d_labels.get() + ln, keys);  // int -> uint8_t
