@@ -22,9 +22,12 @@ int main(int argc, char** argv) {
         Dataset ds = read_input(args.input, args.format);
         read.finish("Data read");
 
-        if (args.method == Method::Gpu2)
-            throw KMeansError("gpu2 not implemented yet");
-        Result r = args.method == Method::Cpu ? run_cpu(ds) : run_gpu1(ds);
+        Result r;
+        switch (args.method) {
+            case Method::Cpu: r = run_cpu(ds); break;
+            case Method::Gpu1: r = run_gpu1(ds); break;
+            case Method::Gpu2: r = run_gpu2(ds); break;
+        }
 
         Phase save("Saving results to file");
         write_results(open_output(args.output), args.output, ds, r);

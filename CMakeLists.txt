@@ -21,6 +21,8 @@ add_executable(KMeans
   src/core/io.cpp
   src/cpu/kmeans_cpu.cpp
   src/gpu/kmeans_gpu1.cu
+  src/gpu/kmeans_gpu2.cu
 )
 target_include_directories(KMeans PRIVATE src)
-target_compile_options(KMeans PRIVATE -Wall -Wextra)
+target_compile_options(KMeans PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+target_compile_options(KMeans PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--extended-lambda>)
