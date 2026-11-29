@@ -39,6 +39,15 @@ private:
     std::size_t count_ = 0;
 };
 
+inline void check_gpu_memory(std::size_t bytes) {
+    std::size_t free_b = 0, total_b = 0;
+    CUDA_CHECK(cudaMemGetInfo(&free_b, &total_b));
+    if (bytes > free_b)
+        throw KMeansError("not enough GPU memory: need " + std::to_string(bytes >> 20) +
+                          " MB, free " + std::to_string(free_b >> 20) + " MB of " +
+                          std::to_string(total_b >> 20) + " MB");
+}
+
 constexpr int BLOCK_SIZE = 128;
 
 // enough blocks to fill all SMs 

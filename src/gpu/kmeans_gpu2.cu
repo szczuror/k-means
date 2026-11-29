@@ -26,6 +26,9 @@ void gpu2(const Dataset& ds, Result& r) {
     const std::size_t kd = static_cast<std::size_t>(k) * D;
 
     Phase copy_in("Copying data to GPU");
+    check_gpu_memory(n * D * sizeof(double) + 2 * n * sizeof(int) + n * sizeof(std::uint8_t) +
+                     2 * kd * sizeof(double) + 2 * k * sizeof(int) + sizeof(unsigned int) +
+                     n * (sizeof(int) + sizeof(std::uint8_t)) + (std::size_t(16) << 20));
     DeviceBuffer<double> d_pts(n * D);
     DeviceBuffer<int> d_labels(n);
     DeviceBuffer<double> d_cent(kd);
