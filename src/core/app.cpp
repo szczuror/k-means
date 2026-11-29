@@ -1,0 +1,75 @@
+#include "core/app.h"
+
+#include <cstdio>
+#include <cstring>
+#include <exception>
+#include <string>
+
+#include "core/args.h"
+#include "core/io.h"
+#include "cpu/kmeans_cpu.h"
+#include "gpu/kmeans_gpu.h"
+#include "core/timer.h"
+
+namespace {
+
+Result compute(const Dataset& ds, Method method) {
+    switch (method) {
+        case Method::Cpu: return run_cpu(ds);
+        case Method::Gpu1: return run_gpu1(ds);
+        case Method::Gpu2: return run_gpu2(ds);
+    }
+    throw KMeansError("unknown method");
+}
+
+int run(const Args& args) {
+    Timer total;
+    std::printf("Computation method: %s\n\n", method_name(args.method));
+
+    if (std::strcmp(args.input, args.output) == 0)
+        throw KMeansError(std::string("input and output file must be different: ") + args.input);
+
+    // open output first, fail fast on bad path
+    FILE* out = open_output(args.output);
+    Dataset ds;
+    Result r;
+    try {
+        Phase read("Reading data to CPU");
+        ds = read_input(args.input, args.format);
+        read.finish("Data read");
+
+        r = compute(ds, args.method);
+
+        Phase save("Saving results to file");
+        FILE* f = out;
+        out = nullptr;  // write_results closes it
+        write_results(f, args.output, ds, r);
+        save.finish("Results saved");
+    } catch (...) {
+        if (out)
+            std::fclose(out);
+        std::remove(args.output);
+        throw;
+    }
+
+    std::printf("Total execution time: %.3f seconds\n", total.seconds());
+    std::fflush(stdout);
+    return 0;
+}
+
+}  // namespace
+
+int app_main(int argc, char** argv, const AppOptions& opt) {
+    Args args;
+    if (!parse_args(argc, argv, args)) {
+        print_usage(opt.name);
+        return 1;
+    }
+    try {
+        return run(args);
+    } catch (const std::exception& e) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "Error: %s\n", e.what());
+    }
+    return 1;
+}
