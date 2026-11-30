@@ -127,6 +127,7 @@ Dataset read_bin(const char* path) {
 
 Dataset read_txt(const char* path) {
     File in(open_input(path, "r"));
+    std::setvbuf(in.f, nullptr, _IOFBF, 1 << 20);
 
     long long n, d, k;
     if (std::fscanf(in.f, "%lld %lld %lld", &n, &d, &k) != 3)
@@ -169,6 +170,9 @@ FILE* open_output(const char* path) {
 }
 
 void write_results(FILE* f, const char* path, const Dataset& ds, const Result& r) {
+    std::vector<char> iobuf(8 << 20);
+    std::setvbuf(f, iobuf.data(), _IOFBF, iobuf.size());
+
     for (int c = 0; c < ds.k; ++c) {
         for (int j = 0; j < ds.d; ++j)
             std::fprintf(f, j == 0 ? "%10.4f" : " %9.4f", r.centroids[c * ds.d + j]);
