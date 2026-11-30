@@ -29,9 +29,10 @@ void print_usage(const char* program) {
     std::fprintf(stderr,
                  "Usage: %s data_format computation_method input_file output_file\n"
                  "  data_format         txt | bin\n"
-                 "  computation_method  gpu1 | gpu2 | cpu\n"
+                 "  computation_method  gpu1 (custom kernels) | gpu2 (Thrust) | cpu\n"
                  "  input_file          path to the input data\n"
-                 "  output_file         path to the results file\n",
+                 "  output_file         path to the results file (created/overwritten)\n"
+                 "All parameters are required and case-sensitive.\n",
                  program);
 }
 

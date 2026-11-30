@@ -69,8 +69,8 @@ void kmeans(const Dataset& ds, double* cent, int* labels) {
 
 Result run_cpu(const Dataset& ds) {
     Result r;
-    r.centroids = std::make_unique<double[]>(static_cast<std::size_t>(ds.k) * ds.d);
-    r.labels = std::make_unique<int[]>(ds.n);
+    r.centroids = allocate<double>(static_cast<std::size_t>(ds.k) * ds.d, "centroids");
+    r.labels = allocate<int>(ds.n, "labels");
 
     Phase phase("Computing on CPU (sequential)");
     dispatch_dim(ds.d, [&](auto dim) {

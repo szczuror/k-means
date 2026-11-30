@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
+#include <string>
 
 constexpr int MAX_DIM = 20;
 constexpr int MIN_K = 2;
@@ -30,6 +31,15 @@ struct Result {
 struct KMeansError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
+
+template <class T>
+std::unique_ptr<T[]> allocate(std::size_t count, const char* what) {
+    T* p = new (std::nothrow) T[count];
+    if (!p)
+        throw KMeansError(std::string("not enough host memory for ") + what + " (" +
+                          std::to_string(count * sizeof(T) / (1024 * 1024)) + " MB)");
+    return std::unique_ptr<T[]>(p);
+}
 
 inline void print_iteration(int iteration, unsigned long long changes) {
     std::printf("  iteration: %4d,  changes: %9llu\n", iteration, changes);

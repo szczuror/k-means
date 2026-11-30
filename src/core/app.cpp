@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <new>
 #include <string>
 
 #include "core/args.h"
@@ -67,6 +68,9 @@ int app_main(int argc, char** argv, const AppOptions& opt) {
     }
     try {
         return run(args);
+    } catch (const std::bad_alloc&) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "Error: not enough host memory\n");
     } catch (const std::exception& e) {
         std::fflush(stdout);
         std::fprintf(stderr, "Error: %s\n", e.what());

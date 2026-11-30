@@ -76,8 +76,8 @@ void gpu1(const Dataset& ds, Result& r) {
 
 Result run_gpu1(const Dataset& ds) {
     Result r;
-    r.centroids = std::make_unique<double[]>(static_cast<std::size_t>(ds.k) * ds.d);
-    r.labels = std::make_unique<int[]>(ds.n);
+    r.centroids = allocate<double>(static_cast<std::size_t>(ds.k) * ds.d, "centroids");
+    r.labels = allocate<int>(ds.n, "labels");
     dispatch_dim(ds.d, [&](auto dim) {
         constexpr int D = decltype(dim)::value;
         gpu1<D>(ds, r);

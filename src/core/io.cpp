@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -28,11 +27,19 @@ public:
         update(total_);
         std::printf("\n");
         std::fflush(stdout);
+        finished_ = true;
+    }
+    ~Progress() {
+        if (!finished_) {
+            std::printf("\n");
+            std::fflush(stdout);
+        }
     }
 
 private:
     std::size_t total_;
     int next_ = 10;
+    bool finished_ = false;
 };
 
 struct File {
@@ -82,7 +89,7 @@ Dataset make_dataset(const char* path, long long n, long long d, long long k) {
     ds.n = static_cast<std::size_t>(n);
     ds.d = static_cast<int>(d);
     ds.k = static_cast<int>(k);
-    ds.points = std::make_unique<double[]>(ds.n * ds.d);
+    ds.points = allocate<double>(ds.n * ds.d, "points");
     return ds;
 }
 
@@ -100,9 +107,12 @@ Dataset read_bin(const char* path) {
     for (std::size_t first = 0; first < ds.n; first += chunk) {
         std::size_t count = std::min(chunk, ds.n - first);
         std::size_t want = count * ds.d;
-        if (std::fread(buf.data(), sizeof(double), want, in.f) != want)
+        if (std::fread(buf.data(), sizeof(double), want, in.f) != want) {
+            if (std::ferror(in.f))
+                throw KMeansError(err_prefix(path) + "read error: " + std::strerror(errno));
             throw KMeansError(err_prefix(path) + "file truncated (expected " + std::to_string(ds.n) +
                               " points of " + std::to_string(ds.d) + " doubles)");
+        }
         for (int j = 0; j < ds.d; ++j) {
             double* dst = ds.points.get() + static_cast<std::size_t>(j) * ds.n + first;
             const double* src = buf.data() + j;
@@ -128,9 +138,15 @@ Dataset read_txt(const char* path) {
     const std::size_t step = ds.n / 10 + 1;
     for (std::size_t i = 0; i < ds.n; ++i) {
         for (int j = 0; j < ds.d; ++j) {
-            if (std::fscanf(in.f, "%lf", &ds.points[static_cast<std::size_t>(j) * ds.n + i]) != 1)
-                throw KMeansError(err_prefix(path) + "invalid or missing number at point " +
-                                  std::to_string(i + 1));
+            int got = std::fscanf(in.f, "%lf", &ds.points[static_cast<std::size_t>(j) * ds.n + i]);
+            if (got == 1)
+                continue;
+            std::string what = std::ferror(in.f) ? std::string("read error: ") + std::strerror(errno)
+                               : got == EOF     ? std::string("unexpected end of file")
+                                                : "invalid number at coordinate " + std::to_string(j + 1);
+            throw KMeansError(err_prefix(path) + "point " + std::to_string(i + 1) + ": " + what +
+                              " (expected " + std::to_string(ds.n) + " points of " +
+                              std::to_string(ds.d) + " numbers)");
         }
         if (i % step == 0)
             progress.update(i);
