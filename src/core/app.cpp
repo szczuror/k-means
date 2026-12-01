@@ -23,7 +23,7 @@ Result compute(const Dataset& ds, Method method) {
     throw KMeansError("unknown method");
 }
 
-int run(const Args& args) {
+int run(const Args& args, const AppOptions& opt) {
     Timer total;
     std::printf("Computation method: %s\n\n", method_name(args.method));
 
@@ -38,6 +38,11 @@ int run(const Args& args) {
         Phase read("Reading data to CPU");
         ds = read_input(args.input, args.format);
         read.finish("Data read");
+
+        if (opt.required_dim != 0 && ds.d != opt.required_dim)
+            throw KMeansError(std::string(opt.name) + " needs data with " +
+                              std::to_string(opt.required_dim) + " dimensions, " + args.input +
+                              " has " + std::to_string(ds.d));
 
         r = compute(ds, args.method);
 
@@ -55,6 +60,9 @@ int run(const Args& args) {
 
     std::printf("Total execution time: %.3f seconds\n", total.seconds());
     std::fflush(stdout);
+
+    if (opt.after_save)
+        opt.after_save(ds, r);
     return 0;
 }
 
@@ -67,7 +75,7 @@ int app_main(int argc, char** argv, const AppOptions& opt) {
         return 1;
     }
     try {
-        return run(args);
+        return run(args, opt);
     } catch (const std::bad_alloc&) {
         std::fflush(stdout);
         std::fprintf(stderr, "Error: not enough host memory\n");

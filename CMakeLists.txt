@@ -35,3 +35,24 @@ endif()
 add_executable(KMeans src/core/main.cpp)
 target_link_libraries(KMeans PRIVATE kmeans_core)
 target_compile_options(KMeans PRIVATE ${KMEANS_WARNINGS})
+
+option(KMEANS_VIS "Build KMeansVis (3D visualization)" OFF)
+
+if(KMEANS_VIS)
+  enable_language(C)
+  find_package(OpenGL REQUIRED)
+
+  set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+  set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+  set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
+  add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
+
+  add_library(glad STATIC external/glad/src/gl.c)
+  target_include_directories(glad PUBLIC external/glad/include)
+
+  add_executable(KMeansVis src/vis/vis_main.cpp src/vis/vis.cpp)
+  target_link_libraries(KMeansVis PRIVATE kmeans_core glfw glad OpenGL::GL)
+  target_compile_options(KMeansVis PRIVATE ${KMEANS_WARNINGS})
+endif()
