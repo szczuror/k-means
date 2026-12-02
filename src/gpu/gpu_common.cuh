@@ -3,7 +3,6 @@
 
 #include <cuda_runtime.h>
 
-#include <cfloat>
 #include <string>
 
 #include "core/common.h"
@@ -62,7 +61,7 @@ int grid_size(Kernel kernel, std::size_t n) {
     return static_cast<int>(blocks < needed ? blocks : needed);
 }
 
-// nearest centroid + change count
+// nearest centroid + change count (same arithmetic and ties as cpu)
 // ACCUM flag: also sums and counts, per block in shared mem, then to global
 template <int D, bool ACCUM>
 __global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
@@ -94,14 +93,14 @@ __global__ void assign_kernel(const double* __restrict__ pts, std::size_t n,
             p[j] = pts[static_cast<std::size_t>(j) * n + i];
 
         int best = 0;
-        double best_dist = DBL_MAX;
+        double best_dist = 0.0;
         for (int c = 0; c < k; ++c) {
             double s = 0.0;
             for (int j = 0; j < D; ++j) {
                 double t = p[j] - s_cent[c * D + j];
                 s += t * t;
             }
-            if (s < best_dist) {
+            if (c == 0 || s < best_dist) {
                 best = c;
                 best_dist = s;
             }
