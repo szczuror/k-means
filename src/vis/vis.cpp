@@ -11,17 +11,9 @@
 #include <vector>
 
 #include "core/timer.h"
+#include "vis/vis_palette.h"
 
 namespace {
-
-// tab10
-constexpr float PALETTE[10][3] = {
-    {31 / 255.f, 119 / 255.f, 180 / 255.f},  {255 / 255.f, 127 / 255.f, 14 / 255.f},
-    {44 / 255.f, 160 / 255.f, 44 / 255.f},   {214 / 255.f, 39 / 255.f, 40 / 255.f},
-    {148 / 255.f, 103 / 255.f, 189 / 255.f}, {140 / 255.f, 86 / 255.f, 75 / 255.f},
-    {227 / 255.f, 119 / 255.f, 194 / 255.f}, {127 / 255.f, 127 / 255.f, 127 / 255.f},
-    {188 / 255.f, 189 / 255.f, 34 / 255.f},  {23 / 255.f, 190 / 255.f, 207 / 255.f},
-};
 
 struct Vertex {
     float x, y, z; 
@@ -108,6 +100,7 @@ struct Camera {
     bool dragging = false;
     double last_x = 0, last_y = 0;
 
+    void reset() { *this = Camera{}; }
     Mat4 view() const { return translate(0, 0, -dist) * rotate_x(pitch) * rotate_y(yaw); }
 };
 
@@ -129,6 +122,23 @@ void on_cursor(GLFWwindow* w, double x, double y) {
     cam.pitch = std::clamp(cam.pitch + static_cast<float>(y - cam.last_y) * 0.01f, -1.55f, 1.55f);
     cam.last_x = x;
     cam.last_y = y;
+}
+
+void on_scroll(GLFWwindow* w, double, double dy) {
+    Camera& cam = camera_of(w);
+    cam.dist = std::clamp(cam.dist * std::pow(0.9f, static_cast<float>(dy)), 0.3f, 30.0f);
+}
+
+void on_key(GLFWwindow* w, int key, int, int action, int) {
+    if (action != GLFW_PRESS && action != GLFW_REPEAT)
+        return;
+    Camera& cam = camera_of(w);
+    switch (key) {
+        case GLFW_KEY_ESCAPE:
+        case GLFW_KEY_Q: glfwSetWindowShouldClose(w, GLFW_TRUE); break;
+        case GLFW_KEY_R: cam.reset(); break;
+        default: break;
+    }
 }
 
 std::string glfw_error;
@@ -257,6 +267,8 @@ void show_clusters(const Dataset& ds, const Result& r) {
     glfwSetWindowUserPointer(window, &cam);
     glfwSetMouseButtonCallback(window, on_mouse_button);
     glfwSetCursorPosCallback(window, on_cursor);
+    glfwSetScrollCallback(window, on_scroll);
+    glfwSetKeyCallback(window, on_key);
 
     GLuint program = make_program();
     const GLint u_mvp = glGetUniformLocation(program, "mvp");
@@ -266,7 +278,7 @@ void show_clusters(const Dataset& ds, const Result& r) {
     auto make_points = [&] {
         std::vector<Vertex> v(ds.n);
         for (std::size_t i = 0; i < ds.n; ++i)
-            v[i] = to_vertex(ds.at(i, 0), ds.at(i, 1), ds.at(i, 2), PALETTE[r.labels[i] % 10]);
+            v[i] = to_vertex(ds.at(i, 0), ds.at(i, 1), ds.at(i, 2), PALETTE[r.labels[i]]);
         return v;
     };
     Mesh points(make_points().data(), ds.n);
@@ -281,7 +293,8 @@ void show_clusters(const Dataset& ds, const Result& r) {
     Mesh centroids(cents.data(), cents.size());
     prepare.finish("Visualization ready");
 
-    std::printf("Showing clusters: drag with the left mouse button to rotate\n");
+    std::printf("Showing clusters: drag with the left mouse button to rotate, scroll to zoom,\n"
+                "  R resets the view, Esc or Q closes\n");
     std::fflush(stdout);
 
     glEnable(GL_PROGRAM_POINT_SIZE);
