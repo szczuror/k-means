@@ -3,9 +3,11 @@
 
 #include <cuda_runtime.h>
 
+#include <cstdio>
 #include <string>
 
 #include "core/common.h"
+#include "core/timer.h"
 
 // throws KMeansError on CUDA error
 #define CUDA_CHECK(expr) cuda_check((expr), #expr, __FILE__, __LINE__)
@@ -37,6 +39,19 @@ private:
     T* ptr_ = nullptr;
     std::size_t count_ = 0;
 };
+
+inline void init_device() {
+    Phase init("Initializing GPU");
+    int dev = 0;
+    CUDA_CHECK(cudaGetDevice(&dev));
+    cudaDeviceProp prop{};
+    CUDA_CHECK(cudaGetDeviceProperties(&prop, dev));
+    std::printf("  GPU: %s (%d SMs, %.1f GB)\n", prop.name, prop.multiProcessorCount,
+                prop.totalGlobalMem / (1024.0 * 1024.0 * 1024.0));
+    std::fflush(stdout);
+    CUDA_CHECK(cudaFree(nullptr)); 
+    init.finish("GPU initialized");
+}
 
 inline void check_gpu_memory(std::size_t bytes) {
     std::size_t free_b = 0, total_b = 0;
