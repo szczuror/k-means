@@ -27,6 +27,10 @@ target_include_directories(kmeans_core PUBLIC src)
 
 target_compile_options(kmeans_core PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--extended-lambda>)
 
+if(MSVC)
+  target_compile_options(kmeans_core PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>)
+endif()
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   set(KMEANS_WARNINGS $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
   target_compile_options(kmeans_core PRIVATE ${KMEANS_WARNINGS})
